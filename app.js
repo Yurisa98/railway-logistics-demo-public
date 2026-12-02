@@ -524,7 +524,13 @@
       sftPeak=Math.max(sftPeak,peaks.sft);
       rows.push({ day: day + 1, nac:Math.round(nacEc+nacEm), sft: Math.round(sftEc + sftEm), paya: Math.round(payaEc), payaDelivered: Math.round(payaDeliveredToday), port: Math.round(portEm), emHub: Math.round(emHub), sabah: Math.round(emHubSabah), sarawak: Math.round(emHubSarawak), sabahDelivered: Math.round(sabahDeliveredToday), sarawakDelivered: Math.round(sarawakDeliveredToday), transit: Math.round(emTransit), roadTransit:Math.round(nacTransit), railTransit:Math.round(railTransit), trainTrips:dayTrainTrips,emTrainTrips:dayEmTrainTrips,vessels:dayVessels,sftEc: Math.round(sftEc), sftEm: Math.round(sftEm), opening, peaks, flow:{...dayFlow}, closing:{nac:nacEc+nacEm,sft:sftEc+sftEm,paya:payaEc,port:portEm,hub:emHub,road:nacTransit,rail:railTransit,sea:emTransit} });
     }
-    return { rows, events, daily, trainTrips, vessels, dispatchedEc, dispatchedEm, nacTransferred, payaDealerDemand, payaDealerDelivered, payaDealerShortfall: payaDealerDemand - payaDealerDelivered, sabahDealerDemand, sarawakDealerDemand, sabahDealerDelivered, sarawakDealerDelivered, dealerDemandTotal: sabahDealerDemand + sarawakDealerDemand, dealerDeliveredTotal: sabahDealerDelivered + sarawakDealerDelivered, dealerShortfall: (sabahDealerDemand - sabahDealerDelivered) + (sarawakDealerDemand - sarawakDealerDelivered), nacEnd:nacEc+nacEm, sftEnd: sftEc + sftEm, payaEnd: payaEc, portEnd: portEm, emHubEnd: emHub, transitEnd: emTransit, railTransitEnd:railTransit, nacPeak, sftPeak, payaPeak, portPeak: portOverflowPeak, emHubPeak, activeSidingWagons, activeConsistWagons, effCap, minLoad, perWagon, horizon, modelFlags: modeled };
+    const auditOpening = (s.startNacEc || 0) + (s.startNacEm || 0) + (s.startSftEc || 0) + (s.startSftEm || 0) + (s.startPayaEc || 0) + (s.startPortEm || 0) + (s.startEmHub || 0) + (s.startSabahStock || 0) + (s.startSarawakStock || 0);
+    const auditProduced = horizon * (daily.ec + daily.em);
+    const auditDelivered = payaDealerDelivered + sabahDealerDelivered + sarawakDealerDelivered;
+    const auditClosing = nacEc + nacEm + sftEc + sftEm + payaEc + portEm + emHub;
+    const auditTransit = nacTransit + railTransit + emTransit;
+    const auditBalance = auditOpening + auditProduced - auditDelivered - auditClosing - auditTransit;
+    return { rows, events, daily, trainTrips, vessels, dispatchedEc, dispatchedEm, nacTransferred, payaDealerDemand, payaDealerDelivered, payaDealerShortfall: payaDealerDemand - payaDealerDelivered, sabahDealerDemand, sarawakDealerDemand, sabahDealerDelivered, sarawakDealerDelivered, dealerDemandTotal: sabahDealerDemand + sarawakDealerDemand, dealerDeliveredTotal: sabahDealerDelivered + sarawakDealerDelivered, dealerShortfall: (sabahDealerDemand - sabahDealerDelivered) + (sarawakDealerDemand - sarawakDealerDelivered), nacEnd:nacEc+nacEm, sftEnd: sftEc + sftEm, payaEnd: payaEc, portEnd: portEm, emHubEnd: emHub, transitEnd: emTransit, railTransitEnd:railTransit, nacPeak, sftPeak, payaPeak, portPeak: portOverflowPeak, emHubPeak, activeSidingWagons, activeConsistWagons, effCap, minLoad, perWagon, horizon, modelFlags: modeled, audit: { opening: auditOpening, produced: auditProduced, delivered: auditDelivered, closing: auditClosing, inTransit: auditTransit, balance: auditBalance, balanced: Math.abs(auditBalance) < 0.5 } };
   }
 
   function netAvailablePerWorker(s) {
@@ -709,6 +715,12 @@
     const nominalDailyRailCapacity = sim.effCap * Math.max(0, Math.floor(s.trainsPerDay || 0));
     if (dailyDemand > nominalDailyRailCapacity) checks.push(statusItem('Warning', 'SFT inventory is projected to build', `Daily release is ${fmt(dailyDemand)} CBU versus nominal train slots of ${fmt(nominalDailyRailCapacity)} CBU/day. End-of-horizon SFT inventory is ${fmt(sim.sftEnd)}.`, 'Review train slots, trip capacity or the daily release plan; compare the resulting queue with the confirmed SFT capacity.'));
     else checks.push(statusItem('Checked', 'Nominal rail throughput covers daily release', `${fmt(nominalDailyRailCapacity)} nominal CBU/day versus ${fmt(dailyDemand)} entered CBU/day. Destination-specific wagon allocation can still limit actual loading.`));
+    const audit = sim.audit;
+    if (audit) {
+      const auditDetail = `Opening ${fmt(audit.opening)} + produced ${fmt(audit.produced)} = delivered ${fmt(audit.delivered)} + closing stock ${fmt(audit.closing)} + in transit ${fmt(audit.inTransit)}.`;
+      if (audit.balanced) checks.push(statusItem('Checked', 'Vehicle balance reconciles', `Every starting and produced CBU is traced to a location, transit or delivery. ${auditDetail}`));
+      else checks.push(statusItem('Warning', 'Vehicle balance does not reconcile', `${fmt(Math.abs(audit.balance))} CBU are unaccounted for in this run. ${auditDetail}`, 'Treat inventory and delivery totals as provisional until the difference is explained.'));
+    }
     const overloaded = staffing.rows.filter(r => r.currentCap !== null && r.demand > r.currentCap);
     if (overloaded.length) {
       const top = overloaded.slice().sort((a,b)=>(b.demand-b.currentCap)-(a.demand-a.currentCap))[0];
@@ -988,6 +1000,108 @@
     });
   }
 
+  const BASELINE_KEY = 'railway-logistics-mvp1-baseline';
+  const COMPARE_METRICS = [
+    { key: 'trains', label: 'Train trips', read: (sim) => sim.trainTrips },
+    { key: 'vessels', label: 'Vessel dispatches', read: (sim) => sim.vessels },
+    { key: 'delivered', label: 'CBU delivered to dealers', read: (sim) => sim.payaDealerDelivered + sim.dealerDeliveredTotal },
+    { key: 'shortfall', label: 'Unsupplied dealer demand', read: (sim) => sim.payaDealerShortfall + sim.dealerShortfall },
+    { key: 'sft', label: 'SFT inventory at end', read: (sim) => sim.sftEnd },
+    { key: 'port', label: 'Kuantan Port inventory at end', read: (sim) => sim.portEnd },
+    { key: 'peakPort', label: 'Kuantan Port peak', read: (sim) => sim.portPeak },
+    { key: 'peakSft', label: 'SFT peak', read: (sim) => sim.sftPeak },
+    { key: 'gap', label: 'Manpower gap', read: (sim, staffing) => { const known = staffing.rows.filter(r => r.gap !== null && r.gap !== undefined); return known.length ? known.reduce((a, r) => a + Math.max(0, r.gap), 0) : null; } }
+  ];
+
+  function readBaseline() {
+    try {
+      const raw = localStorage.getItem(BASELINE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.values && parsed.state ? parsed : null;
+    } catch { return null; }
+  }
+  function saveBaseline(s, sim, staffing) {
+    const values = {};
+    COMPARE_METRICS.forEach(m => { values[m.key] = m.read(sim, staffing); });
+    try {
+      localStorage.setItem(BASELINE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), state: s, values }));
+      return true;
+    } catch { return false; }
+  }
+  function clearBaseline() {
+    try { localStorage.removeItem(BASELINE_KEY); } catch { /* storage may be unavailable */ }
+  }
+  function describeField(key) {
+    const input = $(key);
+    if (input && typeof input.closest === 'function') {
+      const label = input.closest('label');
+      if (label) {
+        let text = '';
+        if (typeof label.cloneNode === 'function') {
+          const copy = label.cloneNode(true);
+          if (copy.querySelectorAll) copy.querySelectorAll('.help-wrap, .tooltip, input, select, button').forEach(n => n.remove());
+          text = (copy.textContent || '').replace(/\s+/g, ' ').trim();
+        } else {
+          text = (label.textContent || '').replace(/\s+/g, ' ').trim();
+        }
+        if (text) return text;
+      }
+    }
+    return key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+  }
+  function valueLabel(v) {
+    if (v === null || v === undefined) return 'TBD';
+    if (typeof v === 'boolean') return v ? 'on' : 'off';
+    if (typeof v === 'number') return fmt(v);
+    return String(v);
+  }
+  function collectChanges(before, after) {
+    const changes = [];
+    if (!before || !after) return changes;
+    new Set([...Object.keys(before), ...Object.keys(after)]).forEach(k => {
+      if (k === 'processes') return;
+      if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) changes.push(`${describeField(k)}: ${valueLabel(before[k])} to ${valueLabel(after[k])}`);
+    });
+    new Set([...Object.keys(before.processes || {}), ...Object.keys(after.processes || {})]).forEach(pk => {
+      const a = (before.processes || {})[pk] || {};
+      const b = (after.processes || {})[pk] || {};
+      const def = processDefs.find(d => d.key === pk);
+      new Set([...Object.keys(a), ...Object.keys(b)]).forEach(field => {
+        if (JSON.stringify(a[field]) !== JSON.stringify(b[field])) changes.push(`${def ? def.name : pk} ${field}: ${valueLabel(a[field])} to ${valueLabel(b[field])}`);
+      });
+    });
+    return changes;
+  }
+  function renderComparison(s, sim, staffing) {
+    const section = $('compareSection');
+    if (!section) return;
+    const base = readBaseline();
+    if (!base) { section.hidden = true; return; }
+    section.hidden = false;
+    const saved = new Date(base.savedAt);
+    $('compareSub').textContent = `Baseline saved ${saved.toLocaleString()} · current run ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    $('compareTable').querySelector('tbody').innerHTML = COMPARE_METRICS.map(m => {
+      const rawBefore = base.values[m.key];
+      const before = rawBefore === null || rawBefore === undefined ? null : Number(rawBefore);
+      const now = m.read(sim, staffing);
+      const shownBefore = before === null ? 'TBD' : fmt(before);
+      const shownNow = now === null || now === undefined ? 'TBD' : fmt(now);
+      let shown = 'not comparable';
+      let cls = 'delta-zero';
+      if (before !== null && now !== null && now !== undefined) {
+        const delta = now - before;
+        cls = delta === 0 ? 'delta-zero' : delta > 0 ? 'delta-pos' : 'delta-neg';
+        shown = delta === 0 ? 'no change' : `${delta > 0 ? '+' : ''}${fmt(delta)}`;
+      }
+      return `<tr><th scope="row">${escapeHtml(m.label)}</th><td>${shownBefore}</td><td>${shownNow}</td><td class="${cls}">${shown}</td></tr>`;
+    }).join('');
+    const changes = collectChanges(base.state, s);
+    $('compareChanges').textContent = changes.length
+      ? `Changed inputs (${changes.length}): ${changes.slice(0, 6).join('; ')}${changes.length > 6 ? ` and ${changes.length - 6} more` : ''}.`
+      : 'No input values differ from the baseline.';
+  }
+
   function runModel({ showResults = false } = {}) {
     const s=readState();
     const sim=simulate(s);
@@ -1021,10 +1135,19 @@
     $('resultCompleteness').className=`status-pill ${needsReview?'status-warn':'status-ok'}`;
     try { localStorage.setItem(STORAGE_KEY,JSON.stringify(s)); $('savedState').textContent='Scenario saved in this browser'; }
     catch { $('savedState').textContent='Browser storage unavailable · export scenario to keep it'; }
+    renderComparison(s, sim, staffing);
     if (showResults) selectPage('resultsPage');
   }
 
   function bind() {
+    $('baselineBtn')?.addEventListener('click', () => {
+      if (!window.lastRun) return;
+      if (saveBaseline(window.lastRun.s, window.lastRun.sim, window.lastRun.staffing)) renderComparison(window.lastRun.s, window.lastRun.sim, window.lastRun.staffing);
+    });
+    $('clearBaselineBtn')?.addEventListener('click', () => {
+      clearBaseline();
+      if (window.lastRun) renderComparison(window.lastRun.s, window.lastRun.sim, window.lastRun.staffing);
+    });
     document.querySelectorAll('.help-wrap').forEach(w=>{
       w.addEventListener('mouseenter',()=>placeTooltip(w));
       w.addEventListener('focusin',()=>placeTooltip(w));
@@ -1075,4 +1198,5 @@
   else applyState({...defaultState,processes:processDefaults()});
   bind();
   runModel();
+  if (typeof window !== 'undefined') window.__railwayModel = { simulate, packTrain, getEffectiveCapacity, volumeByMode, defaultState, processDefaults, collectChanges };
 })();

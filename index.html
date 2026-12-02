@@ -206,7 +206,7 @@
             <div><p class="eyebrow">Scenario results</p><h2 id="runTitle">Initial planning view</h2></div>
             <div class="toolbar-meta">
               <div class="toolbar-process-time"><span>Entered cycle times</span><strong id="kpiLead">—</strong><small id="kpiLeadSub">Cycle-time sum, not end-to-end time</small></div>
-              <div class="toolbar-run-meta"><span id="runTimestamp">Ready to run</span><span id="resultCompleteness" class="status-pill status-info">Inputs editable</span></div>
+              <div class="toolbar-run-meta"><span id="runTimestamp">Ready to run</span><span id="resultCompleteness" class="status-pill status-info">Inputs editable</span><button class="button button-small" id="baselineBtn" type="button">Save baseline</button></div>
             </div>
           </div>
 
@@ -216,6 +216,20 @@
             <article class="kpi-card"><div class="kpi-label">Kuantan Port inventory</div><strong id="kpiPort">—</strong><small id="kpiPortSub">Vessel quantity is editable</small></article>
             <article class="kpi-card"><div class="kpi-label">Manpower gap</div><strong id="kpiGap">—</strong><small id="kpiGapSub">Requires cycle-time inputs</small></article>
           </div>
+
+          <section id="compareSection" class="detail-card compare-card" aria-labelledby="compareTitle" hidden>
+            <div class="chart-heading">
+              <div><p class="eyebrow">Baseline</p><h3 id="compareTitle">Change against the saved baseline</h3><p id="compareSub" class="chart-subtitle">Save a run as the baseline, then change inputs and run again.</p></div>
+              <button class="button button-small" id="clearBaselineBtn" type="button">Clear baseline</button>
+            </div>
+            <div class="table-wrap">
+              <table id="compareTable">
+                <thead><tr><th scope="col">Measure</th><th scope="col">Baseline</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p id="compareChanges" class="inline-note"></p>
+          </section>
 
           <section class="route-section" aria-labelledby="routeTitle">
             <div class="route-heading"><div><p class="eyebrow">Vehicle route</p><h3 id="routeTitle">Stock at each location</h3></div><span class="route-caption">End of simulation · CBU</span></div>

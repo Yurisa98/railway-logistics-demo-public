@@ -10,11 +10,36 @@
 
 The browser also saves the most recently run scenario locally on that computer.
 
+## Compare two runs
+
+1. Run the scenario you want to use as the reference.
+2. Select **Save baseline** in the results toolbar.
+3. Change inputs and run again.
+
+The comparison table shows the baseline, the current run and the change for train trips, vessel dispatches, CBU delivered, unsupplied demand, end-of-run stock, peaks and the manpower gap. The note below the table lists which inputs changed. The baseline is stored in the browser until you clear it, and it survives a reload.
+
+A saved baseline from an older file version is still compared, but only for measures it recorded.
+
+## Model balance check
+
+Every run reports a **Vehicle balance** check. Opening stock plus production must equal deliveries plus closing stock plus stock in transit. The check states the arithmetic, so a difference is visible instead of being absorbed into the totals.
+
+## Tests
+
+The model has a small invariant suite. It runs in Node with no dependencies:
+
+```bash
+node --test tests/
+```
+
+It covers vehicle conservation across four scenarios, negative stock, one ledger row per day with integer figures, train loading limits, determinism, and change detection between runs. Run it after changing the model.
+
 ## Main files
 
 - `index.html` — page content and controls
 - `styles.css` — light/dark responsive layout and help/graph styles
-- `app.js` — editable inputs, flow calculations, staffing estimates, checks and SVG graphs
+- `app.js` - editable inputs, flow calculations, staffing estimates, checks and SVG graphs
+- `tests/` - Node invariant tests for the model
 
 ## Important model limits
 

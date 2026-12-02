@@ -356,3 +356,10 @@ html[data-theme="dark"] .not-cert { background:#3d3423; color:#f0cf8b; border-co
   .process-planning-row { grid-template-columns:1fr; }
   .chart-mode { align-items:flex-start; flex-direction:column; }
 }
+
+/* Baseline comparison */
+.compare-card { border-top: 1px solid var(--line); }
+.compare-card table th:not([scope="row"]), .compare-card table td { text-align: right; font-variant-numeric: tabular-nums; }
+.compare-card tbody th { position: static; background: transparent; color: var(--ink); font-weight: 650; }
+.delta-zero { color: var(--muted); }
+.delta-pos, .delta-neg { font-weight: 750; }
