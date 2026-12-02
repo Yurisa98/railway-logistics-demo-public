@@ -1141,8 +1141,12 @@
 
   function bind() {
     $('baselineBtn')?.addEventListener('click', () => {
-      if (!window.lastRun) return;
-      if (saveBaseline(window.lastRun.s, window.lastRun.sim, window.lastRun.staffing)) renderComparison(window.lastRun.s, window.lastRun.sim, window.lastRun.staffing);
+      // The results on screen can be older than the inputs, because editing a field does not
+      // re-run the model. Re-run first so the saved baseline always matches the visible inputs.
+      runModel();
+      const run = window.lastRun;
+      if (!run) return;
+      if (saveBaseline(run.s, run.sim, run.staffing)) renderComparison(run.s, run.sim, run.staffing);
     });
     $('clearBaselineBtn')?.addEventListener('click', () => {
       clearBaseline();

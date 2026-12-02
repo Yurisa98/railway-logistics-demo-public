@@ -12,8 +12,8 @@ The browser also saves the most recently run scenario locally on that computer.
 
 ## Compare two runs
 
-1. Run the scenario you want to use as the reference.
-2. Select **Save baseline** in the results toolbar.
+1. Set the inputs you want to use as the reference.
+2. Select **Save baseline** in the results toolbar. It re-runs the current inputs first, so the baseline cannot be older than what you see.
 3. Change inputs and run again.
 
 The comparison table shows the baseline, the current run and the change for train trips, vessel dispatches, CBU delivered, unsupplied demand, end-of-run stock, peaks and the manpower gap. The note below the table lists which inputs changed. The baseline is stored in the browser until you clear it, and it survives a reload.
